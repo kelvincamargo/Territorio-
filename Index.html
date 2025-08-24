@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestão de Territórios</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+  <header class="bg-blue-600 text-white p-4 text-center text-xl font-bold shadow">Gestão de Territórios</header>  <main class="flex-1 p-4 space-y-6">
+    <div class="flex justify-between items-center">
+      <h2 class="text-lg font-semibold">Lista de Territórios</h2>
+      <button onclick="openModal()" class="bg-blue-500 hover:bg-blue-700 text-white px-4 py-2 rounded shadow">Ajuda</button>
+    </div><div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="territorios"></div>
+
+<div class="flex space-x-2">
+  <input type="file" id="importFile" accept="application/json" class="border p-2 rounded">
+  <button onclick="importar()" class="bg-green-500 text-white px-3 py-2 rounded">Importar</button>
+  <button onclick="exportar()" class="bg-gray-500 text-white px-3 py-2 rounded">Exportar</button>
+</div>
+
+  </main>  <footer class="bg-gray-800 text-white text-center p-3 text-sm">&copy; 2025 Gestão de Territórios</footer>  <!-- Modal de Ajuda -->  <div id="helpModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+    <div class="bg-white rounded-xl shadow-xl w-96 p-6">
+      <h3 class="text-xl font-bold mb-4">Como usar</h3>
+      <ul class="list-disc list-inside text-sm space-y-2">
+        <li>Cadastre os territórios manualmente no código ou via importação JSON.</li>
+        <li>Cada território possui número, vizinhos, foto e quadras (A, B, C...).</li>
+        <li>Ao solicitar envio, será gerado link para o WhatsApp Web/App.</li>
+        <li>Se o território não estiver concluído, ele será enviado junto com um vizinho.</li>
+      </ul>
+      <button onclick="closeModal()" class="mt-4 w-full bg-blue-600 text-white px-4 py-2 rounded">Fechar</button>
+    </div>
+  </div>  <script>
+    let territorios = JSON.parse(localStorage.getItem('territorios')) || [
+      {id: 1, numero: "01", ultima_visita: "2025-07-10", vizinhos: [2], imagem: "territorios/01.jpg", quadras: [{letra:"A", status:"concluido"},{letra:"B", status:"pendente"}]},
+      {id: 2, numero: "02", ultima_visita: "2025-07-18", vizinhos: [1,3], imagem: "territorios/02.jpg", quadras: [{letra:"A", status:"concluido"},{letra:"B", status:"concluido"}]},
+      {id: 3, numero: "03", ultima_visita: null, vizinhos: [2], imagem: "territorios/03.jpg", quadras: [{letra:"A", status:"pendente"}]}
+    ];
+
+    function salvar() {
+      localStorage.setItem('territorios', JSON.stringify(territorios));
+    }
+
+    function render() {
+      const container = document.getElementById("territorios");
+      container.innerHTML = "";
+      territorios.forEach(t => {
+        const concluidas = t.quadras.filter(q => q.status === "concluido").map(q => q.letra);
+        const pendentes = t.quadras.filter(q => q.status === "pendente").map(q => q.letra);
+
+        container.innerHTML += `
+          <div class='bg-white rounded-xl shadow p-4 flex flex-col'>
+            <img src='${t.imagem}' class='w-full h-40 object-cover rounded-lg mb-2'>
+            <h3 class='font-bold text-lg'>Território ${t.numero}</h3>
+            <p class='text-sm'>Última visita: ${t.ultima_visita || "N/A"}</p>
+            <p class='text-sm text-green-600'>Concluídas: ${concluidas.join(", ") || "Nenhuma"}</p>
+            <p class='text-sm text-red-600'>Pendentes: ${pendentes.join(", ") || "Nenhuma"}</p>
+            <button onclick='enviar(${t.id})' class='mt-auto bg-blue-500 text-white px-3 py-2 rounded'>Enviar WhatsApp</button>
+          </div>
+        `;
+      });
+    }
+
+    function enviar(id) {
+      const territorio = territorios.find(t => t.id === id);
+      const pendentes = territorio.quadras.filter(q => q.status === "pendente");
+      let enviarLista = [territorio];
+
+      if (pendentes.length > 0 && territorio.vizinhos.length > 0) {
+        const vizinho = territorios.find(t => t.id === territorio.vizinhos[0]);
+        if (vizinho) enviarLista.push(vizinho);
+      }
+
+      let mensagem = enviarLista.map(t => {
+        const concluidas = t.quadras.filter(q => q.status === "concluido").map(q => q.letra).join(", ") || "Nenhuma";
+        const pendentes = t.quadras.filter(q => q.status === "pendente").map(q => q.letra).join(", ") || "Nenhuma";
+        return `Território ${t.numero}\nÚltima visita: ${t.ultima_visita || "N/A"}\nConcluídas: ${concluidas}\nPendentes: ${pendentes}\n${location.origin}/${t.imagem}`;
+      }).join("\n\n");
+
+      const url = `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
+      window.open(url, "_blank");
+    }
+
+    function importar() {
+      const file = document.getElementById("importFile").files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        territorios = JSON.parse(e.target.result);
+        salvar();
+        render();
+      };
+      reader.readAsText(file);
+    }
+
+    function exportar() {
+      const data = JSON.stringify(territorios, null, 2);
+      const blob = new Blob([data], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "territorios.json";
+      a.click();
+    }
+
+    function openModal() {
+      document.getElementById("helpModal").classList.remove("hidden");
+    }
+    function closeModal() {
+      document.getElementById("helpModal").classList.add("hidden");
+    }
+
+    render();
+  </script></body>
+</html>
